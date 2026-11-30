@@ -92,31 +92,6 @@ jobs:
             runner: ubuntu-24.04-arm
             platform: linux/arm64
 
-          # kilted
-          - ros_distro: 'kilted'
-            base_image: 'ubuntu:noble'
-            ros-repo-packages: ""
-            runner: ubuntu-latest
-            platform: linux/amd64
-
-          - ros_distro: 'kilted'
-            base_image: 'ubuntu:noble'
-            ros-repo-packages: ""
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-
-          - ros_distro: 'kilted'
-            base_image: 'ubuntu:noble'
-            ros-repo-packages: "-testing"
-            runner: ubuntu-latest
-            platform: linux/amd64
-
-          - ros_distro: 'kilted'
-            base_image: 'ubuntu:noble'
-            ros-repo-packages: "-testing"
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-
           # lyrical
           - ros_distro: 'lyrical'
             base_image: 'ubuntu:resolute'
@@ -237,10 +212,6 @@ jobs:
             ros-repo-packages: ""
             tag: jazzy-ubuntu
 
-          - ros_distro: kilted
-            ros-repo-packages: ""
-            tag: kilted-ubuntu
-
           - ros_distro: lyrical
             ros-repo-packages: ""
             tag: lyrical-ubuntu
@@ -252,10 +223,6 @@ jobs:
           - ros_distro: jazzy
             ros-repo-packages: "-testing"
             tag: jazzy-ubuntu-testing
-
-          - ros_distro: kilted
-            ros-repo-packages: "-testing"
-            tag: kilted-ubuntu-testing
 
           - ros_distro: lyrical
             ros-repo-packages: "-testing"
@@ -305,7 +272,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ROS_DISTRO: [rolling, humble, jazzy, kilted, lyrical]
+        ROS_DISTRO: [rolling, humble, jazzy, lyrical]
         ROS_REPO: [main, testing]
         exclude:
           - ROS_DISTRO: rolling
@@ -325,7 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ROS_DISTRO: [kilted, humble, jazzy, lyrical]
+        ROS_DISTRO: [humble, jazzy, lyrical]
         ROS_REPO: [main, testing]
     with:
       target_cmake_args: -DROS2_CONTROL_STRICT_TIMING_TESTS=OFF

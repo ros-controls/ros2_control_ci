@@ -39,9 +39,6 @@ jobs:
           - ros_distro: jazzy
             rhel_version: rhel9
             source_packages: pinocchio
-          - ros_distro: kilted
-            rhel_version: rhel9
-            source_packages: pinocchio
           - ros_distro: lyrical
             rhel_version: rhel10
             source_packages: pinocchio
@@ -90,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ROS_DISTRO: [rolling, humble, jazzy, kilted, lyrical]
+        ROS_DISTRO: [rolling, humble, jazzy, lyrical]
     with:
       target_cmake_args: -DROS2_CONTROL_STRICT_TIMING_TESTS=OFF
       ros_distro: ${{ matrix.ROS_DISTRO }}
