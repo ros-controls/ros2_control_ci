@@ -18,7 +18,7 @@ on:
       - 'ros_controls.jazzy.repos'
   schedule:
     # Run every morning to detect flakiness and broken dependencies
-    - cron: '03 1 * * *'
+    - cron: '03 23 * * SUN-THU'  # 00:03 UTC+1, Monday to Friday
 
 concurrency:
   # cancel previous runs of the same workflow, except for pushes on given branches
