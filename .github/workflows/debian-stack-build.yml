@@ -9,7 +9,6 @@ on:
       - '.github/workflows/reusable-debian-build.yml'
       - 'ros_controls.humble.repos'
       - 'ros_controls.jazzy.repos'
-      - 'ros_controls.kilted.repos'
       - 'ros_controls.lyrical.repos'
       - 'ros_controls.rolling.repos'
   push: *event
@@ -45,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ROS_DISTRO: [humble, jazzy, kilted, lyrical, rolling]
+        ROS_DISTRO: [humble, jazzy, lyrical, rolling]
     with:
       target_cmake_args: -DROS2_CONTROL_STRICT_TIMING_TESTS=OFF
       ros_distro: ${{ matrix.ROS_DISTRO }}

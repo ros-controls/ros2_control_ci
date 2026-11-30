@@ -38,9 +38,6 @@ jobs:
           - ros_distro: 'jazzy'
             debian_version: 'debian12'
             exclude_packages: ''
-          - ros_distro: 'kilted'
-            debian_version: 'debian12'
-            exclude_packages: ''
           - ros_distro: 'lyrical'
             debian_version: 'debian13'
             exclude_packages: ''
@@ -90,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ROS_DISTRO: [rolling, humble, jazzy, kilted]
+        ROS_DISTRO: [rolling, humble, jazzy]
     with:
       target_cmake_args: -DROS2_CONTROL_STRICT_TIMING_TESTS=OFF
       ros_distro: ${{ matrix.ROS_DISTRO }}
