@@ -174,8 +174,9 @@ jobs:
             vcs log -l1 ${{ env.target_workspace }}/src
           fi
           if [ -n "${{ inputs.downstream_workspace }}" ]; then
-            # next to the checked out repository in src, so both are built together
-            vcs import --input "${{ env.repo_path }}/${{ inputs.downstream_workspace }}" src
+            # next to the checked out repository in src, so both are built together;
+            # --skip-existing: the .repos file may list the checked out repository, which must not be switched to its version
+            vcs import --skip-existing --input "${{ env.repo_path }}/${{ inputs.downstream_workspace }}" src
             vcs log -l1 src
           fi
 
