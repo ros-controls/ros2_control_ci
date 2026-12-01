@@ -1,0 +1,9 @@
+# Overrides for RoboStack's shared/robostack.yaml rosdep mapping, applied on top of it
+# by reusable-ros-tooling-win-build.yml. Remove entries once fixed upstream.
+
+# missing in robostack.yaml
+python3-graphviz:
+  robostack: [python-graphviz]
+# ROS package not built by RoboStack for win-64; only imported by python tests, which are not run
+urdf_test:
+  robostack: []
