@@ -125,8 +125,26 @@ jobs:
       - name: Create pixi workspace with build tools
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          pixi init --channel https://prefix.dev/robostack-${{ inputs.ros_distro }} --channel conda-forge --platform win-64
-          pixi add compilers cmake ninja pkg-config colcon-common-extensions vcstool ccache catkin_pkg pyyaml
+          # Unpinned on purpose: `pixi add` would pin the newest versions, which conflict with the older
+          # conda-forge pins RoboStack jazzy/humble are built against once the ROS packages are added.
+          @"
+          [workspace]
+          name = "ros_ws"
+          channels = ["https://prefix.dev/robostack-${{ inputs.ros_distro }}", "conda-forge"]
+          platforms = ["win-64"]
+
+          [dependencies]
+          compilers = "*"
+          cmake = "*"
+          ninja = "*"
+          pkg-config = "*"
+          colcon-common-extensions = "*"
+          vcstool = "*"
+          ccache = "*"
+          catkin_pkg = "*"
+          pyyaml = "*"
+          "@ | Set-Content pixi.toml
+          pixi install
 
       - name: Import repositories
         run: |
