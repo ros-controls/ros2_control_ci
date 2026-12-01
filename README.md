@@ -22,6 +22,7 @@ The checked out repository (or the `target_workspace` .repos file) and the optio
 Dependencies are resolved with RoboStack's rosdep mapping and [`.github/scripts/robostack_deps.py`](.github/scripts/robostack_deps.py), so packages built from source are never installed as binaries and no rosdep skip-keys have to be maintained.
 Keys missing in RoboStack's mapping are added in [`.github/scripts/robostack_overrides.yaml`](.github/scripts/robostack_overrides.yaml).
 Like the Ubuntu workflows, a failing scheduled build opens (or updates) an issue `CI build job <ros_distro>/windows failed!`.
+With `downstream_workspace: <file>.repos`, the packages of that `.repos` file are imported next to the checked out repository and built together with it, e.g. to check that downstream packages still build.
 
 Semi-binary build of a downstream repository, building the packages of `my_repo.rolling.repos` from source as well:
 ```yaml
