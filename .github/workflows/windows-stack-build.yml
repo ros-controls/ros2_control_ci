@@ -1,6 +1,6 @@
-name: Rolling Windows Semi-Binary Build
+name: Windows Stack Build
 # author: Christoph Fröhlich <christoph.froehlich@ait.ac.at>
-# description: 'Build & test all dependencies from semi-binary packages.'
+# description: 'Build the ros2_control stack from source on Windows, with all other dependencies from RoboStack.'
 
 on:
   workflow_dispatch:
@@ -12,6 +12,9 @@ on:
       - '.github/workflows/reusable-ros-tooling-win-build.yml'
       - '.github/scripts/**'
       - 'ros_controls.rolling.repos'
+      - 'ros_controls.lyrical.repos'
+      - 'ros_controls.jazzy.repos'
+      - 'ros_controls.humble.repos'
   push: *event
   schedule:
     # Run every day to detect flakiness and broken dependencies
@@ -20,7 +23,12 @@ on:
 jobs:
   binary-windows:
     uses: ./.github/workflows/reusable-ros-tooling-win-build.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        ROS_DISTRO: [rolling, lyrical, jazzy, humble]
     with:
-      ros_distro: rolling
-      target_workspace: ros_controls.rolling.repos
-      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
+      ros_distro: ${{ matrix.ROS_DISTRO }}
+      target_workspace: ros_controls.${{ matrix.ROS_DISTRO }}.repos
+      # mujoco is not available on Windows, gz_ros2_control (ign_ros2_control on humble) is not built here
+      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ign_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
