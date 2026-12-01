@@ -11,6 +11,9 @@ on:
       - '.github/workflows/reusable-ros-tooling-macos-build.yml'
       - '.github/scripts/**'
       - 'ros_controls.rolling.repos'
+      - 'ros_controls.lyrical.repos'
+      - 'ros_controls.jazzy.repos'
+      - 'ros_controls.humble.repos'
   push: *event
   schedule:
     # Run every day to detect flakiness and broken dependencies
@@ -19,8 +22,12 @@ on:
 jobs:
   binary-macos:
     uses: ./.github/workflows/reusable-ros-tooling-macos-build.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        ROS_DISTRO: [rolling, lyrical, jazzy, humble]
     with:
-      ros_distro: rolling
-      target_workspace: ros_controls.rolling.repos
-      # same as Windows: mujoco and gz_ros2_control are not built here
-      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
+      ros_distro: ${{ matrix.ROS_DISTRO }}
+      target_workspace: ros_controls.${{ matrix.ROS_DISTRO }}.repos
+      # same as Windows: mujoco and gz_ros2_control (ign_ros2_control on humble) are not built here
+      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ign_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
