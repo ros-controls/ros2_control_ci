@@ -16,6 +16,8 @@ Within this repo the full ros2_control stack is built and tested once per day.
 | RHEL | [![RHEL Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml) |
 | Windows | [![Windows Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml) |
 
+A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`) and RHEL (`reusable-rhel-binary-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian` or `rhel`.
+
 ## Compatibility versions
 We thrive to make the rolling development version of the ros2_control stack compatible with earlier releases of ROS 2. This is done by building the rolling version of the stack from source with the earlier releases of ROS 2.
 
