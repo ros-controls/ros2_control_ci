@@ -199,3 +199,18 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}-${{ github.run_id }}
+      - name: Download issue template  # Has to be a local file
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        run: wget https://raw.githubusercontent.com/ros-controls/ros2_control_ci/master/.github/issue_template_failed_ci.md -O issue_template_failed_ci.md
+      - name: Create issue on failure
+        # any failing step, not only build/test
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        uses: JasonEtco/create-an-issue@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION_NAME: ${{ inputs.ros_distro }}/rhel
+          REF: ${{ inputs.ref_for_scheduled_build || github.ref_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          update_existing: true
+          filename: issue_template_failed_ci.md

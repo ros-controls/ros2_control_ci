@@ -16,12 +16,13 @@ Within this repo the full ros2_control stack is built and tested once per day.
 | RHEL | [![RHEL Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml) |
 | Windows | [![Windows Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml) |
 
+A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`), RHEL (`reusable-rhel-binary-build.yml`) and Windows (`reusable-ros-tooling-win-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian`, `rhel` or `windows`.
+
 ### Windows builds with RoboStack
 The reusable workflow `reusable-ros-tooling-win-build.yml` builds on Windows with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`), managed by [pixi](https://pixi.sh). The Windows stack build runs for rolling, lyrical, jazzy and humble.
 The checked out repository (or the `target_workspace` .repos file) and the optional `upstream_workspace` .repos file are built from source; every other dependency declared in their `package.xml` files is installed from RoboStack.
 Dependencies are resolved with RoboStack's rosdep mapping and [`.github/scripts/robostack_deps.py`](.github/scripts/robostack_deps.py), so packages built from source are never installed as binaries and no rosdep skip-keys have to be maintained.
 Keys missing in RoboStack's mapping are added in [`.github/scripts/robostack_overrides.yaml`](.github/scripts/robostack_overrides.yaml).
-Like the Ubuntu workflows, a failing scheduled build opens (or updates) an issue `CI build job <ros_distro>/windows failed!`.
 With `downstream_workspace: <file>.repos`, the packages of that `.repos` file are imported next to the checked out repository and built together with it, e.g. to check that downstream packages still build.
 
 Semi-binary build of a downstream repository, building the packages of `my_repo.rolling.repos` from source as well:
