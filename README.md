@@ -35,7 +35,24 @@ jobs:
       upstream_workspace: my_repo.rolling.repos
 ```
 
-A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`) and RHEL (`reusable-rhel-binary-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian` or `rhel`.
+A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`), RHEL (`reusable-rhel-binary-build.yml`) and Windows (`reusable-ros-tooling-win-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian`, `rhel` or `windows`.
+
+### Windows builds with RoboStack
+The reusable workflow `reusable-ros-tooling-win-build.yml` builds on Windows with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`), managed by [pixi](https://pixi.sh). The Windows stack build runs for rolling, lyrical, jazzy and humble.
+The checked out repository (or the `target_workspace` .repos file) and the optional `upstream_workspace` .repos file are built from source; every other dependency declared in their `package.xml` files is installed from RoboStack.
+Dependencies are resolved with RoboStack's rosdep mapping and [`.github/scripts/robostack_deps.py`](.github/scripts/robostack_deps.py), so packages built from source are never installed as binaries and no rosdep skip-keys have to be maintained.
+Keys missing in RoboStack's mapping are added in [`.github/scripts/robostack_overrides.yaml`](.github/scripts/robostack_overrides.yaml).
+With `downstream_workspace: <file>.repos`, the packages of that `.repos` file are imported next to the checked out repository and built together with it, e.g. to check that downstream packages still build.
+
+Semi-binary build of a downstream repository, building the packages of `my_repo.rolling.repos` from source as well:
+```yaml
+jobs:
+  binary-windows:
+    uses: ros-controls/ros2_control_ci/.github/workflows/reusable-ros-tooling-win-build.yml@master
+    with:
+      ros_distro: rolling
+      upstream_workspace: my_repo.rolling.repos
+```
 
 ### Downstream builds
 The reusable Debian and RHEL workflows take an optional `downstream_workspace` input: a `.repos` file of the checked out repository whose packages are imported next to it and built together with it, but not tested. Use it to check that a change doesn't break the packages depending on it, e.g. in ros2_control_cmake:

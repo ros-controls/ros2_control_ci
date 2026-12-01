@@ -1,11 +1,12 @@
 name: Reusable Windows Binary Build
 # author: Christoph Froehlich <christoph.froehlich@ait.ac.at>
+# description: 'Build packages from source on Windows, installing all other dependencies as binaries from RoboStack (https://robostack.github.io).'
 
 on:
   workflow_call:
     inputs:
       ros_distro:
-        description: "ROS 2 distribution name, e.g. rolling"
+        description: "ROS 2 distribution name, e.g. rolling. Binaries are taken from the robostack-<ros_distro> channel."
         required: true
         type: string
       ref_for_scheduled_build:
@@ -18,29 +19,29 @@ on:
         required: false
         default: "windows-2022"
         type: string
-      container:
-        description: "Docker container to run the job in, e.g. ubuntu:noble"
-        required: false
-        default: ""
-        type: string
       pixi_dependencies:
-        description: "Space-separated list of additional pixi dependencies"
+        description: "Space-separated list of additional pixi (conda) dependencies"
         required: false
         default: ""
         type: string
       upstream_workspace:
-        description: 'Path to local .repos file for upstream workspace. If empty or dependencies are missing, rosinstall_generator will fetch released packages from gbp (similar to ros-testing).'
+        description: 'Path to local .repos file for upstream workspace, built from source without tests. All dependencies not found in the upstream or target workspace are installed as binaries from RoboStack.'
         required: false
         default: ""
         type: string
       target_workspace:
-        description: 'Path to local .repos file for target workspace.'
+        description: 'Path to local .repos file for target workspace. If empty, the checked out repository is the target workspace.'
+        default: ''
+        required: false
+        type: string
+      downstream_workspace:
+        description: 'Path to local .repos file, imported next to the checked out repository and built with it, e.g. to check that downstream packages still build. Use without target_workspace.'
         default: ''
         required: false
         type: string
       skip_dependencies:
-        description: "Space-separated list of packages to skip from rosinstall_generator dependency resolution"
-        default: "sdformat_urdf eigenpy hpp-fcl coal"
+        description: "Space-separated list of dependency keys (rosdep keys or ROS package names) not to install from RoboStack"
+        default: ""
         required: false
         type: string
       skip_packages:
@@ -50,7 +51,7 @@ on:
         type: string
       skip_packages_regex:
         description: "Regex for packages to skip from build"
-        default: '^(iceoryx_.*|zenoh_.*)$'
+        default: ""
         required: false
         type: string
       upstream_cmake_args:
@@ -74,17 +75,21 @@ jobs:
     name: ${{ inputs.ros_distro }} ${{ inputs.os_name }}
     if: ${{ !(github.event_name == 'pull_request' && contains(join(github.event.pull_request.labels.*.name, ','), 'conflicts')) }}
     runs-on: ${{ inputs.os_name }}
-    container: ${{ inputs.container }}
     env:
-      ros_underlay_path: C:\dev
       upstream_workspace: C:\upstream_ws
       target_workspace: C:\target_ws
       # this will be src/{repo-owner}/{repo-name}
       repo_path: src/${{ github.repository }}
-      tooling_repo_path: src/ros-controls/ros2_control_ci
+      # scripts of this repo; use the checked out version when testing this repo itself
+      tooling_path: ${{ github.repository == 'ros-controls/ros2_control_ci' && 'src/ros-controls/ros2_control_ci' || '.ros2_control_ci' }}
       CCACHE_DIR: ${{ github.workspace }}/${{ inputs.ccache_dir }}
       CACHE_PREFIX: win-${{ inputs.ros_distro }}-${{ inputs.target_workspace }}-${{ github.job }}
-      CCACHE_MSVC: "1"
+      PIXI_CACHE_PREFIX: pixi-env-${{ inputs.os_name }}-${{ inputs.ros_distro }}-${{ inputs.target_workspace }}
+      # passed via env to avoid quoting issues of regexes in the shells
+      SKIP_PACKAGES: ${{ inputs.skip_packages }}
+      SKIP_PACKAGES_REGEX: ${{ inputs.skip_packages_regex }}
+      SKIP_DEPENDENCIES: ${{ inputs.skip_dependencies }}
+      PIXI_DEPENDENCIES: ${{ inputs.pixi_dependencies }}
     steps:
       - name: Checkout default ref when build is not scheduled
         if: ${{ github.event_name != 'schedule' }}
@@ -97,81 +102,131 @@ jobs:
         with:
           ref: ${{ inputs.ref_for_scheduled_build }}
           path: ${{ env.repo_path }}
-
-      - name: Download and extract ROS
-        run: |
-          New-Item -ItemType Directory -Force -Path ${{ env.ros_underlay_path }}
-          Set-Location -Path ${{ env.ros_underlay_path }}
-          $url = "https://github.com/ros2/ros2/releases/download/release-rolling-nightlies/ros2-rolling-nightly-windows-amd64.zip"
-          $output = "ros2-package-windows-AMD64.zip"
-          Invoke-WebRequest -Uri $url -OutFile $output
-          Expand-Archive -Path $output -DestinationPath ros2_${{ inputs.ros_distro }}
-          Remove-Item $output
-          Copy-Item ros2_${{ inputs.ros_distro }}\ros2-windows\pixi.toml ${{ github.workspace }}\pixi.toml
-
-      - name: Restore pixi.lock
-        uses: actions/cache/restore@v6
-        id: cache
+      - name: Checkout ros2_control_ci for the dependency scripts
+        if: ${{ github.repository != 'ros-controls/ros2_control_ci' }}
+        uses: actions/checkout@v7
         with:
-          path: pixi.lock
-          key: pixi|${{ inputs.ros_distro }}
+          repository: ros-controls/ros2_control_ci
+          # same version as this reusable workflow, e.g. when called with @<branch>
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.tooling_path }}
 
       - name: Install pixi
         uses: prefix-dev/setup-pixi@v0.11.3
-        # Cache pixi environment only on default branch to save disk space
         with:
-          cache: ${{ steps.cache.outputs.cache-hit == 'true' }} # only use cache if pixi.lock is present
-          cache-write: ${{ steps.cache.outputs.cache-hit == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }} # only write cache on push to default branch to save disk space, caches from PRs can't be accessed anyways; only allowed if pixi.lock is present
-          locked: false
+          run-install: false
           post-cleanup: false
 
-      - name: Add dependencies to pixi
-        run: |
-          pixi add ${{ inputs.pixi_dependencies }} rosinstall_generator ccache
-
-      - name: Cache pixi.lock
-        uses: actions/cache/save@v6
-        # independent of the success of the following steps, but only on default branch
-        # cache independent of the cache hit of the restore step, because pixi.toml could have changed
-        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      # The manifest is created during the run, so the lock is not known yet: restore the latest env,
+      # pixi then only installs the packages changed since (RoboStack rolling is rebuilt continuously).
+      - name: Restore pixi environment
+        uses: actions/cache/restore@v6
         with:
-          path: pixi.lock
-          key: pixi|${{ inputs.ros_distro }}
+          path: .pixi/envs
+          key: ${{ env.PIXI_CACHE_PREFIX }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ env.PIXI_CACHE_PREFIX }}-
+
+      - name: Create pixi workspace with build tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # Unpinned on purpose: `pixi add` would pin the newest versions, which conflict with the older
+          # conda-forge pins RoboStack jazzy/humble are built against once the ROS packages are added.
+          @"
+          [workspace]
+          name = "ros_ws"
+          channels = ["https://prefix.dev/robostack-${{ inputs.ros_distro }}", "conda-forge"]
+          platforms = ["win-64"]
+
+          [dependencies]
+          compilers = "*"
+          cmake = "*"
+          ninja = "*"
+          pkg-config = "*"
+          colcon-common-extensions = "*"
+          vcstool = "*"
+          ccache = "*"
+          catkin_pkg = "*"
+          pyyaml = "*"
+          "@ | Set-Content pixi.toml
+          pixi install
+
+      - name: Import repositories
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-Expression ((& pixi shell-hook -s powershell) -join "`n")
+
+          New-Item -ItemType Directory -Force -Path ${{ env.upstream_workspace }}\src, ${{ env.target_workspace }}\src | Out-Null
+          if ("${{ inputs.upstream_workspace }}" -ne "") {
+            vcs import --input "${{ env.repo_path }}\${{ inputs.upstream_workspace }}" ${{ env.upstream_workspace }}\src
+            vcs log -l1 ${{ env.upstream_workspace }}\src
+          }
+          if ("${{ inputs.target_workspace }}" -ne "") {
+            vcs import --input "${{ env.repo_path }}\${{ inputs.target_workspace }}" ${{ env.target_workspace }}\src
+            vcs log -l1 ${{ env.target_workspace }}\src
+          }
+          if ("${{ inputs.downstream_workspace }}" -ne "") {
+            # next to the checked out repository in src, so both are built together;
+            # --skip-existing: keep the checked out repository if the .repos file lists it, too
+            vcs import --skip-existing --input "${{ env.repo_path }}\${{ inputs.downstream_workspace }}" src
+            vcs log -l1 src
+          }
+
+      - name: Install dependencies from RoboStack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-Expression ((& pixi shell-hook -s powershell) -join "`n")
+
+          # rosdep key -> conda package mapping maintained by RoboStack, some distros layer their own file over the shared one
+          $robostack_url = "https://raw.githubusercontent.com/RoboStack/robostack/main"
+          Invoke-WebRequest -Uri "$robostack_url/shared/robostack.yaml" -OutFile robostack.yaml
+          $mappings = @("--mapping", "robostack.yaml")
+          try {
+            Invoke-WebRequest -Uri "$robostack_url/distros/${{ inputs.ros_distro }}/robostack.yaml" -OutFile robostack_distro.yaml
+            $mappings += @("--mapping", "robostack_distro.yaml")
+          } catch {
+            Write-Host "No distro-specific RoboStack mapping for ${{ inputs.ros_distro }}"
+          }
+          $mappings += @("--mapping", "${{ env.tooling_path }}/.github/scripts/robostack_overrides.yaml")
+
+          $paths = @("${{ env.upstream_workspace }}\src")
+          if ("${{ inputs.target_workspace }}" -ne "") { $paths += "${{ env.target_workspace }}\src" } else { $paths += "src" }  # checked out repository and downstream_workspace
+
+          # packages found in $paths are built from source, so they are never installed as binaries
+          $deps = python ${{ env.tooling_path }}/.github/scripts/robostack_deps.py `
+            --distro ${{ inputs.ros_distro }} `
+            @mappings `
+            --skip-packages "$env:SKIP_PACKAGES" `
+            --skip-packages-regex "$env:SKIP_PACKAGES_REGEX" `
+            --skip-keys "$env:SKIP_DEPENDENCIES" `
+            @paths
+
+          $all = @("$deps $env:PIXI_DEPENDENCIES" -split '\s+' | Where-Object { $_ } | Select-Object -Unique)
+          # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
+          if ("${{ inputs.ros_distro }}" -eq "humble") { $all = @($all | Where-Object { $_ -ne "empy" }) + "empy<4" }
+          Write-Host "Installing: $($all -join ' ')"
+          pixi add @all
+
+          # Point CMake at the pixi Python: it ships no python3.exe, so CMake's lookups find the runner's
+          # Python first (python3.exe in PATH, registry), e.g. breaking rosidl generation on humble.
+          $py = (python -c "import sys; print(sys.prefix)").Replace('\', '/')
+          $ver = python -c "import sys; print(f'{sys.version_info.major}{sys.version_info.minor}')"
+          "PY_CMAKE_ARGS=-DPython3_EXECUTABLE=$py/python.exe -DPython_EXECUTABLE=$py/python.exe -DPython3_FIND_REGISTRY=NEVER -DPython_FIND_REGISTRY=NEVER -DPYTHON_EXECUTABLE=$py/python.exe -DPYTHON_LIBRARY=$py/libs/python$ver.lib -DPYTHON_INCLUDE_DIR=$py/include" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Save pixi environment
+        # only on default branch to save cache space, caches from PRs can't be accessed by other branches anyways
+        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: actions/cache/save@v6
+        with:
+          path: .pixi/envs
+          key: ${{ env.PIXI_CACHE_PREFIX }}-${{ hashFiles('pixi.lock') }}
 
       - name: Upload pixi lock file
         uses: actions/upload-artifact@v7
         with:
-          name: pixi.lock
+          name: pixi-${{ inputs.ros_distro }}-${{ inputs.os_name }}.lock
           path: pixi.lock
 
-      - name: Install ROS
-        # Patch paths in the extracted ROS 2 package, see
-        # https://docs.ros.org/en/rolling/Installation/Windows-Install-Binary.html
-        run: |
-          Invoke-Expression ((& pixi shell-hook -s powershell) -join "`n")
-
-          Set-Location -Path ${{ env.ros_underlay_path }}\ros2_${{ inputs.ros_distro }}\ros2-windows
-          python preinstall_setup_windows.py
-
-      - name: Get package list
-        id: package_list_action
-        uses: ros-controls/ros2_control_ci/.github/actions/set-package-list-pixi@master
-        with:
-          path: ${{ env.repo_path }}
-          manifest-path: pixi.toml
-
-      - name: Prepare target workspace
-        if: ${{ inputs.target_workspace != '' }}
-        run: |
-          Invoke-Expression ((& pixi shell-hook -s powershell) -join "`n")
-
-          mkdir -p ${{ env.target_workspace }}/src
-          $repo_file = "${{ env.repo_path }}\${{ inputs.target_workspace }}"
-          if (Test-Path "$repo_file") {
-            vcs import --input $repo_file ${{ env.target_workspace }}/src
-            vcs log -l1 ${{ env.target_workspace }}/src
-            New-Item -ItemType File -Path "${{ env.repo_path }}\COLCON_IGNORE" -Force | Out-Null
-          }
       - name: Restore ccache folder
         uses: actions/cache/restore@v6
         with:
@@ -181,160 +236,27 @@ jobs:
             ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}
             ccache-${{ env.CACHE_PREFIX }}
 
-      - name: Initialize ccache
-        shell: cmd
-        run: |
-          call pixi shell-hook -s cmd > pixi_env.bat
-          call pixi_env.bat >nul 2>&1
-
-          if not exist "${{ env.CCACHE_DIR }}" mkdir "${{ env.CCACHE_DIR }}"
-          set "CCACHE_WRAPPER_WIN=%RUNNER_TEMP%\cl_wrapper.bat"
-          set "CCACHE_WRAPPER=%CCACHE_WRAPPER_WIN:\=/%"
-          > "%CCACHE_WRAPPER_WIN%" echo @echo off
-          >> "%CCACHE_WRAPPER_WIN%" echo ccache cl.exe %%*
-
-          echo CCACHE wrapper created at: %CCACHE_WRAPPER%
-          echo with content:
-          type "%CCACHE_WRAPPER_WIN%"
-          echo end CCACHE_WRAPPER%
-
-          ccache --show-config
-          ccache --zero-stats
-
-      - name: Clone dependencies
-        run: |
-          Invoke-Expression ((& pixi shell-hook -s powershell) -join "`n")
-          ${{ env.ros_underlay_path }}\ros2_${{ inputs.ros_distro }}\ros2-windows\setup.ps1
-
-          mkdir -p ${{ env.upstream_workspace }}/src
-          $target_from_path = "${{ env.repo_path }}"
-          if (![string]::IsNullOrWhiteSpace("${{ inputs.target_workspace }}")) {
-            $target_from_path = "${{ env.target_workspace }}"
-          }
-
-          # check for repos files, and pass them to vcstool
-          if (![string]::IsNullOrWhiteSpace("${{ inputs.upstream_workspace }}")) {
-            $repo_file_win = "${{ env.repo_path }}\${{ inputs.upstream_workspace }}"
-            if (Test-Path "$repo_file_win") {
-              Write-Output "Windows repos file found"
-              vcs import --input $repo_file_win ${{ env.upstream_workspace }}/src
-            vcs log -l1 src
-            }
-          }
-
-          # use rosinstall_generator to get all dependencies which are not yet installed
-          $underlay_ws_pkgs=$(ros2 pkg list)
-          # Write-Host "Packages in ROS installation: $underlay_ws_pkgs"
-          $skip_regex_packages=@()
-          $skip_regex_paths=@()
-          if (![string]::IsNullOrWhiteSpace("${{ inputs.skip_packages_regex }}")) {
-            $skip_regex_packages = @(colcon list --names-only --base-paths $target_from_path ${{ env.upstream_workspace }}/src |
-              Select-String -Pattern "${{ inputs.skip_packages_regex }}" |
-              ForEach-Object { $_.Line.Trim() } |
-              Where-Object { $_ })
-
-            if ($skip_regex_packages.Length -gt 0) {
-              $skip_regex_paths = @(colcon list --paths-only --base-paths $target_from_path ${{ env.upstream_workspace }}/src --packages-select $skip_regex_packages)
-            }
-
-            Write-Host "Skipping packages from skip_regex_arg: $($skip_regex_packages -join ' ')"
-            Write-Host "Skipping local paths via exclude-path: $($skip_regex_paths -join ' ')"
-          }
-
-          $skip_dependencies = @("${{inputs.skip_dependencies}}" -split '\s+' | Where-Object { $_ })
-          $exclude_packages = @($underlay_ws_pkgs) + $skip_dependencies + $skip_regex_packages
-
-          $rosinstall_args = @(
-            '--rosdistro', '${{ inputs.ros_distro }}',
-            '--deps',
-            '--deps-only',
-            '--format', 'repos'
-          )
-
-          if ($exclude_packages.Length -gt 0) {
-            $rosinstall_args += '--exclude'
-            $rosinstall_args += $exclude_packages
-          }
-
-          if ($skip_regex_paths.Length -gt 0) {
-            $rosinstall_args += '--exclude-path'
-            $rosinstall_args += $skip_regex_paths
-          }
-
-          $rosinstall_args += '--from-path'
-          $rosinstall_args += @('${{ env.upstream_workspace }}', $target_from_path)
-
-          $rosinstall_cmd = @('rosinstall_generator') + ($rosinstall_args | ForEach-Object {
-            if ($_ -match '\s') {
-              '"' + ($_ -replace '"', '\"') + '"'
-            } else {
-              $_
-            }
-          })
-          Write-Host "Running command: $($rosinstall_cmd -join ' ')"
-
-          & rosinstall_generator @rosinstall_args > deps.repos
-          # rosinstall_generator skips excludes with are from a different repo (gbp instead of development repo)
-          vcs import --skip-existing --input deps.repos ${{ env.upstream_workspace }}/src
-          vcs log -l1 src
-
-      - name: Upload repos file
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.package_list_action.outputs.repo_name }}.${{ inputs.ros_distro }}.windows.repos
-          path: deps.repos
-
       - name: Build upstream workspace
+        if: ${{ inputs.upstream_workspace != '' }}
         shell: cmd
         run: |
           call pixi shell-hook -s cmd > pixi_env.bat
           call pixi_env.bat >nul 2>&1
-
-          set "CCACHE_WRAPPER_WIN=%RUNNER_TEMP%\cl_wrapper.bat"
-          set "CCACHE_WRAPPER=%CCACHE_WRAPPER_WIN:\=/%"
-          call ${{ env.ros_underlay_path }}\ros2_${{ inputs.ros_distro }}\ros2-windows\setup.bat
+          ccache --zero-stats
           pushd ${{ env.upstream_workspace }}
 
           @echo on
-
           set skip_arg=
-          if not "${{ inputs.skip_packages }}"=="" (
-            set skip_arg=${{ inputs.skip_packages }}
-          )
-
+          if not "%SKIP_PACKAGES%"=="" set skip_arg=--packages-skip %SKIP_PACKAGES%
           set skip_regex_arg=
-          if not "${{ inputs.skip_packages_regex }}"=="" (
-            set skip_regex_arg=--packages-skip-regex "${{ inputs.skip_packages_regex }}"
-          )
+          if not "%SKIP_PACKAGES_REGEX%"=="" set skip_regex_arg=--packages-skip-regex "%SKIP_PACKAGES_REGEX%"
 
-          colcon list --names-only
-          colcon list --names-only | findstr /R /C:"^pinocchio$" >nul
-          if errorlevel 2 exit /b 1
-          if not errorlevel 1 (
-            @echo skip pinocchio in the main build and build it separately with different cmake args
-            set skip_arg=%skip_arg% pinocchio
-            @echo eigenpy and hpp-fcl is not needed with the used cmake args, see 'skip_dependencies' default
-            colcon build --event-handler console_cohesion+ ^
-              --cmake-args --no-warn-unused-cli ^
-                -DBUILD_EXAMPLES=OFF -DBUILD_PYTHON_INTERFACE=OFF ^
-                -DBUILD_WITH_COLLISION_SUPPORT=OFF -DCMAKE_CXX_FLAGS_INIT=/bigobj ^
-                -DCMAKE_C_COMPILER="%CCACHE_WRAPPER%" -DCMAKE_CXX_COMPILER="%CCACHE_WRAPPER%" ^
-              --packages-up-to pinocchio ^
-              --merge-install
-            if errorlevel 1 exit /b 1
-          )
-          colcon build --packages-skip %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ ^
-            --cmake-args -DCMAKE_C_COMPILER="%CCACHE_WRAPPER%" -DCMAKE_CXX_COMPILER="%CCACHE_WRAPPER%" ${{ inputs.upstream_cmake_args }} ^
-            --merge-install
+          rem Ninja instead of the Visual Studio generator, as the latter ignores the ccache launcher
+          colcon build %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
+            --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.upstream_cmake_args }}
           if errorlevel 1 exit /b 1
-
-      - name: Show ccache stats after building upstream workspace
-        shell: cmd
-        run: |
-          call pixi shell-hook -s cmd > pixi_env.bat
-          call pixi_env.bat >nul 2>&1
-
-          ccache --show-stats --verbose
+          ccache --show-stats
 
       - name: Build target workspace
         id: build_target_workspace
@@ -342,37 +264,23 @@ jobs:
         run: |
           call pixi shell-hook -s cmd > pixi_env.bat
           call pixi_env.bat >nul 2>&1
-
-          set "CCACHE_WRAPPER_WIN=%RUNNER_TEMP%\cl_wrapper.bat"
-          set "CCACHE_WRAPPER=%CCACHE_WRAPPER_WIN:\=/%"
-          call ${{ env.ros_underlay_path }}\ros2_${{ inputs.ros_distro }}\ros2-windows\setup.bat
-          call ${{ env.upstream_workspace }}\install\setup.bat
+          ccache --zero-stats
+          if exist ${{ env.upstream_workspace }}\install\local_setup.bat call ${{ env.upstream_workspace }}\install\local_setup.bat
 
           @echo on
-
+          rem src: checked out repository and downstream_workspace, or the target workspace
+          rem build from the drive of the sources, colcon's ament_python build fails on relative paths across drives
+          if not "${{ inputs.target_workspace }}"=="" pushd ${{ env.target_workspace }}
           set skip_arg=
-          if not "${{ inputs.skip_packages }}"=="" (
-            set skip_arg=--packages-skip ${{ inputs.skip_packages }}
-          )
+          if not "%SKIP_PACKAGES%"=="" set skip_arg=--packages-skip %SKIP_PACKAGES%
           set skip_regex_arg=
-          if not "${{ inputs.skip_packages_regex }}"=="" (
-            set skip_regex_arg=--packages-skip-regex "${{ inputs.skip_packages_regex }}"
-          )
-          if not "${{ inputs.target_workspace }}"=="" (
-            pushd ${{ env.target_workspace }}
-          )
-          colcon build %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ ^
-            --cmake-args -DCMAKE_C_COMPILER="%CCACHE_WRAPPER%" -DCMAKE_CXX_COMPILER="%CCACHE_WRAPPER%" ${{ inputs.target_cmake_args }} ^
-            --merge-install
+          if not "%SKIP_PACKAGES_REGEX%"=="" set skip_regex_arg=--packages-skip-regex "%SKIP_PACKAGES_REGEX%"
+
+          colcon build --base-paths src %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
+            --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.target_cmake_args }}
           if errorlevel 1 exit /b 1
-
-      - name: Show ccache stats after building target workspace
-        shell: cmd
-        run: |
-          call pixi shell-hook -s cmd > pixi_env.bat
-          call pixi_env.bat >nul 2>&1
-
-          ccache --show-stats --verbose
+          ccache --show-stats
 
       - name: Save ccache folder
         if: ${{ always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.build_target_workspace.outcome == 'success' }}
@@ -380,3 +288,16 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Create issue on failure
+        # any failing step, e.g. also a RoboStack package missing for a newly added dependency
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        uses: JasonEtco/create-an-issue@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION_NAME: ${{ inputs.ros_distro }}/windows
+          REF: ${{ inputs.ref_for_scheduled_build || github.ref_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          update_existing: true
+          filename: ${{ env.tooling_path }}/.github/issue_template_failed_ci.md
