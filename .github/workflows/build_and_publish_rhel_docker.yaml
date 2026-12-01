@@ -38,7 +38,8 @@ jobs:
             source_packages: ""
           - ros_distro: jazzy
             rhel_version: rhel9
-            source_packages: pinocchio
+            # no RPMs of pinocchio and its deps for jazzy on RHEL 9
+            source_packages: pinocchio jrl_cmakemodules
           - ros_distro: lyrical
             rhel_version: rhel10
             source_packages: pinocchio
