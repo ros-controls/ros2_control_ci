@@ -204,7 +204,11 @@ jobs:
 
           @echo on
           set base_path=${{ env.repo_path }}
-          if not "${{ inputs.target_workspace }}"=="" set base_path=${{ env.target_workspace }}\src
+          rem build from the drive of the sources, colcon's ament_python build fails on relative paths across drives
+          if not "${{ inputs.target_workspace }}"=="" (
+            pushd ${{ env.target_workspace }}
+            set base_path=src
+          )
           set skip_arg=
           if not "%SKIP_PACKAGES%"=="" set skip_arg=--packages-skip %SKIP_PACKAGES%
           set skip_regex_arg=
