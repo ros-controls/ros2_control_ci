@@ -254,3 +254,16 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Create issue on failure
+        # any failing step, e.g. also a RoboStack package missing for a newly added dependency
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        uses: JasonEtco/create-an-issue@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION_NAME: ${{ inputs.ros_distro }}/windows
+          REF: ${{ inputs.ref_for_scheduled_build || github.ref_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          update_existing: true
+          filename: ${{ env.tooling_path }}/.github/issue_template_failed_ci.md
