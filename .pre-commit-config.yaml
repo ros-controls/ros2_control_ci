@@ -96,6 +96,18 @@ repos:
         language: system
         files: CMakeLists\.txt$
 
+  # Unit tests of the CI scripts
+  - repo: local
+    hooks:
+      - id: pytest-ci-scripts
+        name: pytest .github/scripts
+        # ignore pytest plugins leaking in from a sourced ROS environment
+        entry: env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q .github/scripts
+        language: python
+        additional_dependencies: [pytest, catkin_pkg, pyyaml]
+        files: ^\.github/scripts/
+        pass_filenames: false
+
   # Copyright
   - repo: local
     hooks:
