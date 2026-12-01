@@ -194,6 +194,12 @@ jobs:
           Write-Host "Installing: $($all -join ' ')"
           pixi add @all
 
+          # Point CMake at the pixi Python: it ships no python3.exe, so CMake's lookups find the runner's
+          # Python first (python3.exe in PATH, registry), e.g. breaking rosidl generation on humble.
+          $py = (python -c "import sys; print(sys.prefix)").Replace('\', '/')
+          $ver = python -c "import sys; print(f'{sys.version_info.major}{sys.version_info.minor}')"
+          "PY_CMAKE_ARGS=-DPython3_EXECUTABLE=$py/python.exe -DPython_EXECUTABLE=$py/python.exe -DPython3_FIND_REGISTRY=NEVER -DPython_FIND_REGISTRY=NEVER -DPYTHON_EXECUTABLE=$py/python.exe -DPYTHON_LIBRARY=$py/libs/python$ver.lib -DPYTHON_INCLUDE_DIR=$py/include" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Save pixi environment
         # only on default branch to save cache space, caches from PRs can't be accessed by other branches anyways
         if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
@@ -235,7 +241,7 @@ jobs:
           rem Ninja instead of the Visual Studio generator, as the latter ignores the ccache launcher
           colcon build %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ${{ inputs.upstream_cmake_args }}
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.upstream_cmake_args }}
           if errorlevel 1 exit /b 1
           ccache --show-stats
 
@@ -262,7 +268,7 @@ jobs:
 
           colcon build --base-paths %base_path% %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ${{ inputs.target_cmake_args }}
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.target_cmake_args }}
           if errorlevel 1 exit /b 1
           ccache --show-stats
 
