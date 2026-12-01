@@ -198,6 +198,8 @@ jobs:
             "${paths[@]}")
 
           all=$(echo $deps $PIXI_DEPENDENCIES | tr ' ' '\n' | sort -u | xargs)
+          # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
+          if [ "${{ inputs.ros_distro }}" = humble ]; then all="$all empy<4"; fi
           echo "Installing: $all"
           pixi add $all
 
