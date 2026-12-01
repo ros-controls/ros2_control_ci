@@ -37,6 +37,17 @@ jobs:
 
 A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`) and RHEL (`reusable-rhel-binary-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian` or `rhel`.
 
+### Downstream builds
+The reusable Debian and RHEL workflows take an optional `downstream_workspace` input: a `.repos` file of the checked out repository whose packages are imported next to it and built together with it, but not tested. Use it to check that a change doesn't break the packages depending on it, e.g. in ros2_control_cmake:
+```yaml
+jobs:
+  debian-downstream:
+    uses: ros-controls/ros2_control_ci/.github/workflows/reusable-debian-build.yml@master
+    with:
+      ros_distro: rolling
+      downstream_workspace: ros_controls.rolling.repos
+```
+
 ## Compatibility versions
 We thrive to make the rolling development version of the ros2_control stack compatible with earlier releases of ROS 2. This is done by building the rolling version of the stack from source with the earlier releases of ROS 2.
 

@@ -27,6 +27,11 @@ on:
         default: ''
         required: false
         type: string
+      downstream_workspace:
+        description: 'Path to local .repos file, imported next to the checked out repository and built with it but not tested, e.g. to check that downstream packages still build. Use without target_workspace.'
+        default: ''
+        required: false
+        type: string
       ccache_dir:
         description: 'Local path to store ccache (from github.workspace).'
         default: '.ccache'
@@ -90,6 +95,11 @@ jobs:
             vcs import ${{ env.target_ws }}/src < ${{ env.target_path }}/${{ inputs.target_workspace }}
             vcs log -l1 ${{ env.target_ws }}/src
             touch ${{ env.target_path }}/COLCON_IGNORE
+          fi
+          if [[ -n "${{ inputs.downstream_workspace }}" ]]; then
+            # --skip-existing: keep the checked out repository if the .repos file lists it, too
+            vcs import --skip-existing ${{ env.target_ws }}/src < ${{ env.target_path }}/${{ inputs.downstream_workspace }}
+            vcs log -l1 ${{ env.target_ws }}/src
           fi
       - name: Restore ccache folder
         uses: actions/cache/restore@v6
@@ -178,7 +188,12 @@ jobs:
             source "$UPSTREAM_SETUP"
           fi
           source install/setup.bash
-          TARGET_PACKAGES=$(colcon list --names-only | tr '\n' ' ')
+          # downstream packages are only built, not tested
+          if [[ -n "${{ inputs.downstream_workspace }}" ]]; then
+            TARGET_PACKAGES=$(colcon list --names-only --base-paths src/${{ github.repository }} | tr '\n' ' ')
+          else
+            TARGET_PACKAGES=$(colcon list --names-only | tr '\n' ' ')
+          fi
           if [[ -z "$TARGET_PACKAGES" ]]; then
             echo "No packages found in target workspace at ${{ env.target_ws }}/src"
             exit 1
