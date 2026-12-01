@@ -10,6 +10,10 @@ ARG EXCLUDE_PACKAGES=""
 ENV DEBIAN_FRONTEND=noninteractive
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+# bullseye is end of life: its packages, including bullseye-security, moved to archive.debian.org
+RUN grep -rl deb.debian.org /etc/apt/ | xargs sed -i 's|deb.debian.org|archive.debian.org|g' \
+  && ! grep -r deb.debian.org /etc/apt/
+
 # Update all packages
 RUN apt-get update && apt-get -y upgrade \
   && \
