@@ -37,8 +37,9 @@ RUN apt-get update && apt-get install -q -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Setup keys
+# releases/latest redirects to .../tag/<version>; the GitHub API is rate-limited per IP on shared runners
 RUN set -eux; \
-    ROS_APT_SOURCE_VERSION="$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')" ; \
+    ROS_APT_SOURCE_VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/ros-infrastructure/ros-apt-source/releases/latest | sed 's|.*/||')" ; \
     if [ -z "$ROS_APT_SOURCE_VERSION" ]; then \
       echo "Failed to fetch ROS_APT_SOURCE_VERSION" >&2; \
       exit 1; \
