@@ -34,6 +34,11 @@ on:
         default: ''
         required: false
         type: string
+      downstream_workspace:
+        description: 'Path to local .repos file, imported next to the checked out repository and built with it, e.g. to check that downstream packages still build. Use without target_workspace.'
+        default: ''
+        required: false
+        type: string
       skip_dependencies:
         description: "Space-separated list of dependency keys (rosdep keys or ROS package names) not to install from RoboStack"
         default: ""
@@ -160,6 +165,11 @@ jobs:
             vcs import --input "${{ env.repo_path }}\${{ inputs.target_workspace }}" ${{ env.target_workspace }}\src
             vcs log -l1 ${{ env.target_workspace }}\src
           }
+          if ("${{ inputs.downstream_workspace }}" -ne "") {
+            # next to the checked out repository in src, so both are built together
+            vcs import --input "${{ env.repo_path }}\${{ inputs.downstream_workspace }}" src
+            vcs log -l1 src
+          }
 
       - name: Install dependencies from RoboStack
         run: |
@@ -179,7 +189,7 @@ jobs:
           $mappings += @("--mapping", "${{ env.tooling_path }}/.github/scripts/robostack_overrides.yaml")
 
           $paths = @("${{ env.upstream_workspace }}\src")
-          if ("${{ inputs.target_workspace }}" -ne "") { $paths += "${{ env.target_workspace }}\src" } else { $paths += "${{ env.repo_path }}" }
+          if ("${{ inputs.target_workspace }}" -ne "") { $paths += "${{ env.target_workspace }}\src" } else { $paths += "src" }  # checked out repository and downstream_workspace
 
           # packages found in $paths are built from source, so they are never installed as binaries
           $deps = python ${{ env.tooling_path }}/.github/scripts/robostack_deps.py `
@@ -257,18 +267,15 @@ jobs:
           if exist ${{ env.upstream_workspace }}\install\local_setup.bat call ${{ env.upstream_workspace }}\install\local_setup.bat
 
           @echo on
-          set base_path=${{ env.repo_path }}
+          rem src: checked out repository and downstream_workspace, or the target workspace
           rem build from the drive of the sources, colcon's ament_python build fails on relative paths across drives
-          if not "${{ inputs.target_workspace }}"=="" (
-            pushd ${{ env.target_workspace }}
-            set base_path=src
-          )
+          if not "${{ inputs.target_workspace }}"=="" pushd ${{ env.target_workspace }}
           set skip_arg=
           if not "%SKIP_PACKAGES%"=="" set skip_arg=--packages-skip %SKIP_PACKAGES%
           set skip_regex_arg=
           if not "%SKIP_PACKAGES_REGEX%"=="" set skip_regex_arg=--packages-skip-regex "%SKIP_PACKAGES_REGEX%"
 
-          colcon build --base-paths %base_path% %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
+          colcon build --base-paths src %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.target_cmake_args }}
           if errorlevel 1 exit /b 1
