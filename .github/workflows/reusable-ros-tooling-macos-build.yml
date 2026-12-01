@@ -130,10 +130,30 @@ jobs:
           # conda subdir of the runner: arm64 runners are osx-arm64, intel runners osx-64
           if [ "$(uname -m)" = arm64 ]; then platform=osx-arm64; else platform=osx-64; fi
           echo "PIXI_PLATFORM=$platform" >> "$GITHUB_ENV"
-          pixi init --channel https://prefix.dev/robostack-${{ inputs.ros_distro }} --channel conda-forge --platform $platform
+          # Unpinned on purpose: `pixi add` would pin the newest versions, which conflict with the older
+          # conda-forge pins RoboStack is built against once the ROS packages are added.
+          # The macos version of the runner is declared, as RoboStack packages require e.g. __osx >=14.0.
+          cat > pixi.toml <<EOF
+          [workspace]
+          name = "ros_ws"
+          channels = ["https://prefix.dev/robostack-${{ inputs.ros_distro }}", "conda-forge"]
+          platforms = [{ subdir = "$platform", macos = "$(sw_vers -productVersion | cut -d. -f1-2)" }]
+
+          [dependencies]
+          compilers = "*"
+          cmake = "*"
+          ninja = "*"
+          pkg-config = "*"
+          colcon-common-extensions = "*"
+          vcstool = "*"
+          ccache = "*"
+          catkin_pkg = "*"
+          pyyaml = "*"
+          EOF
+          cat pixi.toml
           # shell-hook would source the env's bash completions (e.g. of cmake), which fail on macOS's bash 3.2
           pixi config set --local shell.source-completion-scripts false
-          pixi add compilers cmake ninja pkg-config colcon-common-extensions vcstool ccache catkin_pkg pyyaml
+          pixi install
 
       - name: Import repositories
         run: |
