@@ -23,6 +23,9 @@ MAPPING = {
     "udev": {"robostack": {"linux": ["libudev"], "osx": [], "win64": ["libusb"]}},
     "acl": {"robostack": {"linux": ["libacl"], "osx": [], "win64": []}},
     "tl_expected": {"robostack": ["cpp-expected"]},
+    "netpbm": {
+        "robostack": {"osx-arm64": [], "osx": ["netpbm"], "linux": ["netpbm"], "win64": []}
+    },
 }
 
 
@@ -92,3 +95,14 @@ def test_skipped_packages_are_not_built_and_their_deps_are_ignored(tmp_path):
         skip_packages_regex="^mujoco.*$",
         skip_keys=["mujoco_vendor"],
     ) == ["ros-rolling-demo"]
+
+
+def test_platform_specific_entries_fall_back_to_platform_family(tmp_path):
+    write_pkg(tmp_path, "my_pkg", "<depend>udev</depend><depend>netpbm</depend>")
+    # exact subdir key wins over its family, e.g. osx-arm64 over osx
+    assert resolve([tmp_path], "rolling", MAPPING, platform="osx-arm64") == []
+    assert resolve([tmp_path], "rolling", MAPPING, platform="osx-64") == ["netpbm"]
+    assert resolve([tmp_path], "rolling", MAPPING, platform="linux-aarch64") == [
+        "libudev",
+        "netpbm",
+    ]

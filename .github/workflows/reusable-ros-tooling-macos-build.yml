@@ -1,0 +1,300 @@
+name: Reusable macOS Binary Build
+# description: 'Build packages from source on macOS, installing all other dependencies as binaries from RoboStack (https://robostack.github.io).'
+
+on:
+  workflow_call:
+    inputs:
+      ros_distro:
+        description: "ROS 2 distribution name, e.g. rolling. Binaries are taken from the robostack-<ros_distro> channel."
+        required: true
+        type: string
+      ref_for_scheduled_build:
+        description: "Reference on which the repo should be checkout for scheduled build. Usually is this name of a branch or a tag."
+        default: ""
+        required: false
+        type: string
+      os_name:
+        description: "On which OS to run the build job, an arm64 (osx-arm64) or x86_64 (osx-64) macOS runner"
+        required: false
+        default: "macos-15"
+        type: string
+      pixi_dependencies:
+        description: "Space-separated list of additional pixi (conda) dependencies"
+        required: false
+        default: ""
+        type: string
+      upstream_workspace:
+        description: 'Path to local .repos file for upstream workspace, built from source without tests. All dependencies not found in the upstream or target workspace are installed as binaries from RoboStack.'
+        required: false
+        default: ""
+        type: string
+      target_workspace:
+        description: 'Path to local .repos file for target workspace. If empty, the checked out repository is the target workspace.'
+        default: ''
+        required: false
+        type: string
+      downstream_workspace:
+        description: 'Path to local .repos file, imported next to the checked out repository and built with it, e.g. to check that downstream packages still build. Use without target_workspace.'
+        default: ''
+        required: false
+        type: string
+      skip_dependencies:
+        description: "Space-separated list of dependency keys (rosdep keys or ROS package names) not to install from RoboStack"
+        default: ""
+        required: false
+        type: string
+      skip_packages:
+        description: "Space-separated list of packages to skip from build"
+        default: ""
+        required: false
+        type: string
+      skip_packages_regex:
+        description: "Regex for packages to skip from build"
+        default: ""
+        required: false
+        type: string
+      upstream_cmake_args:
+        description: "Additional arguments to pass to CMake for upstream workspace, e.g. -DBUILD_TESTING=OFF"
+        default: "-DBUILD_TESTING=OFF"
+        required: false
+        type: string
+      target_cmake_args:
+        description: "Additional arguments to pass to CMake for target workspace, e.g. -DBUILD_TESTING=OFF"
+        default: ""
+        required: false
+        type: string
+      ccache_dir:
+        description: "Local path to store ccache (from github.workspace)."
+        default: ".ccache"
+        required: false
+        type: string
+
+jobs:
+  reusable_ros_tooling_source_build:
+    name: ${{ inputs.ros_distro }} ${{ inputs.os_name }}
+    if: ${{ !(github.event_name == 'pull_request' && contains(join(github.event.pull_request.labels.*.name, ','), 'conflicts')) }}
+    runs-on: ${{ inputs.os_name }}
+    defaults:
+      run:
+        # explicit bash to get -o pipefail
+        shell: bash
+    env:
+      upstream_workspace: ${{ github.workspace }}/upstream_ws
+      target_workspace: ${{ github.workspace }}/target_ws
+      # this will be src/{repo-owner}/{repo-name}
+      repo_path: src/${{ github.repository }}
+      # scripts of this repo; use the checked out version when testing this repo itself
+      tooling_path: ${{ github.repository == 'ros-controls/ros2_control_ci' && 'src/ros-controls/ros2_control_ci' || '.ros2_control_ci' }}
+      CCACHE_DIR: ${{ github.workspace }}/${{ inputs.ccache_dir }}
+      CACHE_PREFIX: ${{ inputs.os_name }}-${{ inputs.ros_distro }}-${{ inputs.target_workspace }}-${{ github.job }}
+      PIXI_CACHE_PREFIX: pixi-env-${{ inputs.os_name }}-${{ inputs.ros_distro }}-${{ inputs.target_workspace }}
+      # passed via env to avoid quoting issues of regexes in the shells
+      SKIP_PACKAGES: ${{ inputs.skip_packages }}
+      SKIP_PACKAGES_REGEX: ${{ inputs.skip_packages_regex }}
+      SKIP_DEPENDENCIES: ${{ inputs.skip_dependencies }}
+      PIXI_DEPENDENCIES: ${{ inputs.pixi_dependencies }}
+    steps:
+      - name: Checkout default ref when build is not scheduled
+        if: ${{ github.event_name != 'schedule' }}
+        uses: actions/checkout@v7
+        with:
+          path: ${{ env.repo_path }}
+      - name: Checkout ${{ inputs.ref_for_scheduled_build }} on scheduled build
+        if: ${{ github.event_name == 'schedule' }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref_for_scheduled_build }}
+          path: ${{ env.repo_path }}
+      - name: Checkout ros2_control_ci for the dependency scripts
+        if: ${{ github.repository != 'ros-controls/ros2_control_ci' }}
+        uses: actions/checkout@v7
+        with:
+          repository: ros-controls/ros2_control_ci
+          # same version as this reusable workflow, e.g. when called with @<branch>
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.tooling_path }}
+
+      - name: Install pixi
+        uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+          post-cleanup: false
+
+      # The manifest is created during the run, so the lock is not known yet: restore the latest env,
+      # pixi then only installs the packages changed since (RoboStack rolling is rebuilt continuously).
+      - name: Restore pixi environment
+        uses: actions/cache/restore@v6
+        with:
+          path: .pixi/envs
+          key: ${{ env.PIXI_CACHE_PREFIX }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ env.PIXI_CACHE_PREFIX }}-
+
+      - name: Create pixi workspace with build tools
+        run: |
+          # conda subdir of the runner: arm64 runners are osx-arm64, intel runners osx-64
+          if [ "$(uname -m)" = arm64 ]; then platform=osx-arm64; else platform=osx-64; fi
+          echo "PIXI_PLATFORM=$platform" >> "$GITHUB_ENV"
+          # Unpinned on purpose: `pixi add` would pin the newest versions, which conflict with the older
+          # conda-forge pins RoboStack is built against once the ROS packages are added.
+          # The macos version of the runner is declared, as RoboStack packages require e.g. __osx >=14.0.
+          cat > pixi.toml <<EOF
+          [workspace]
+          name = "ros_ws"
+          channels = ["https://prefix.dev/robostack-${{ inputs.ros_distro }}", "conda-forge"]
+          platforms = [{ subdir = "$platform", macos = "$(sw_vers -productVersion | cut -d. -f1-2)" }]
+
+          [dependencies]
+          compilers = "*"
+          cmake = "*"
+          ninja = "*"
+          pkg-config = "*"
+          colcon-common-extensions = "*"
+          vcstool = "*"
+          ccache = "*"
+          catkin_pkg = "*"
+          pyyaml = "*"
+          EOF
+          cat pixi.toml
+          # shell-hook would source the env's bash completions (e.g. of cmake), which fail on macOS's bash 3.2
+          pixi config set --local shell.source-completion-scripts false
+          pixi install
+
+      - name: Import repositories
+        run: |
+          eval "$(pixi shell-hook)"
+
+          mkdir -p ${{ env.upstream_workspace }}/src ${{ env.target_workspace }}/src
+          if [ -n "${{ inputs.upstream_workspace }}" ]; then
+            vcs import --input "${{ env.repo_path }}/${{ inputs.upstream_workspace }}" ${{ env.upstream_workspace }}/src
+            vcs log -l1 ${{ env.upstream_workspace }}/src
+          fi
+          if [ -n "${{ inputs.target_workspace }}" ]; then
+            vcs import --input "${{ env.repo_path }}/${{ inputs.target_workspace }}" ${{ env.target_workspace }}/src
+            vcs log -l1 ${{ env.target_workspace }}/src
+          fi
+          if [ -n "${{ inputs.downstream_workspace }}" ]; then
+            # next to the checked out repository in src, so both are built together;
+            # --skip-existing: the .repos file may list the checked out repository, which must not be switched to its version
+            vcs import --skip-existing --input "${{ env.repo_path }}/${{ inputs.downstream_workspace }}" src
+            vcs log -l1 src
+          fi
+
+      - name: Install dependencies from RoboStack
+        run: |
+          eval "$(pixi shell-hook)"
+
+          # rosdep key -> conda package mapping maintained by RoboStack, some distros layer their own file over the shared one
+          robostack_url=https://raw.githubusercontent.com/RoboStack/robostack/main
+          curl -fsSL "$robostack_url/shared/robostack.yaml" -o robostack.yaml
+          mappings=(--mapping robostack.yaml)
+          if curl -fsSL "$robostack_url/distros/${{ inputs.ros_distro }}/robostack.yaml" -o robostack_distro.yaml; then
+            mappings+=(--mapping robostack_distro.yaml)
+          else
+            echo "No distro-specific RoboStack mapping for ${{ inputs.ros_distro }}"
+          fi
+          mappings+=(--mapping ${{ env.tooling_path }}/.github/scripts/robostack_overrides.yaml)
+
+          paths=(${{ env.upstream_workspace }}/src)
+          # src: checked out repository and downstream_workspace
+          if [ -n "${{ inputs.target_workspace }}" ]; then paths+=(${{ env.target_workspace }}/src); else paths+=(src); fi
+
+          # packages found in $paths are built from source, so they are never installed as binaries
+          deps=$(python ${{ env.tooling_path }}/.github/scripts/robostack_deps.py \
+            --distro ${{ inputs.ros_distro }} \
+            --platform "$PIXI_PLATFORM" \
+            "${mappings[@]}" \
+            --skip-packages "$SKIP_PACKAGES" \
+            --skip-packages-regex "$SKIP_PACKAGES_REGEX" \
+            --skip-keys "$SKIP_DEPENDENCIES" \
+            "${paths[@]}")
+
+          all=$(echo $deps $PIXI_DEPENDENCIES | tr ' ' '\n' | sort -u | xargs)
+          # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
+          if [ "${{ inputs.ros_distro }}" = humble ]; then all="$all empy<4"; fi
+          echo "Installing: $all"
+          pixi add $all
+
+      - name: Save pixi environment
+        # only on default branch to save cache space, caches from PRs can't be accessed by other branches anyways
+        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: actions/cache/save@v6
+        with:
+          path: .pixi/envs
+          key: ${{ env.PIXI_CACHE_PREFIX }}-${{ hashFiles('pixi.lock') }}
+
+      - name: Upload pixi lock file
+        uses: actions/upload-artifact@v7
+        with:
+          name: pixi-${{ inputs.ros_distro }}-${{ inputs.os_name }}.lock
+          path: pixi.lock
+
+      - name: Restore ccache folder
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}
+            ccache-${{ env.CACHE_PREFIX }}
+
+      - name: Build upstream workspace
+        if: ${{ inputs.upstream_workspace != '' }}
+        run: |
+          eval "$(pixi shell-hook)"
+          ccache --zero-stats
+          cd ${{ env.upstream_workspace }}
+
+          skip_args=()
+          if [ -n "$SKIP_PACKAGES" ]; then skip_args+=(--packages-skip $SKIP_PACKAGES); fi
+          if [ -n "$SKIP_PACKAGES_REGEX" ]; then skip_args+=(--packages-skip-regex "$SKIP_PACKAGES_REGEX"); fi
+
+          set -x
+          colcon build "${skip_args[@]}" --event-handler console_cohesion+ \
+            --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DPython_EXECUTABLE="$CONDA_PREFIX/bin/python" ${{ inputs.upstream_cmake_args }}
+          ccache --show-stats
+
+      - name: Build target workspace
+        id: build_target_workspace
+        run: |
+          eval "$(pixi shell-hook)"
+          ccache --zero-stats
+          if [ -f ${{ env.upstream_workspace }}/install/local_setup.bash ]; then
+            source ${{ env.upstream_workspace }}/install/local_setup.bash
+          fi
+
+          # src: checked out repository and downstream_workspace, or the target workspace
+          if [ -n "${{ inputs.target_workspace }}" ]; then cd ${{ env.target_workspace }}; fi
+          skip_args=()
+          if [ -n "$SKIP_PACKAGES" ]; then skip_args+=(--packages-skip $SKIP_PACKAGES); fi
+          if [ -n "$SKIP_PACKAGES_REGEX" ]; then skip_args+=(--packages-skip-regex "$SKIP_PACKAGES_REGEX"); fi
+
+          # humble's rosidl_generator_py calls find_package(Python) and fails to locate the pixi Python on macOS
+          set -x
+          colcon build --base-paths src "${skip_args[@]}" --event-handler console_cohesion+ \
+            --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DPython_EXECUTABLE="$CONDA_PREFIX/bin/python" ${{ inputs.target_cmake_args }}
+          ccache --show-stats
+
+      - name: Save ccache folder
+        if: ${{ always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.build_target_workspace.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ env.CACHE_PREFIX }}-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Create issue on failure
+        # any failing step, e.g. also a RoboStack package missing for a newly added dependency
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        uses: JasonEtco/create-an-issue@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION_NAME: ${{ inputs.ros_distro }}/macos
+          REF: ${{ inputs.ref_for_scheduled_build || github.ref_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          update_existing: true
+          filename: ${{ env.tooling_path }}/.github/issue_template_failed_ci.md

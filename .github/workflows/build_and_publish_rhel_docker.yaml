@@ -38,7 +38,8 @@ jobs:
             source_packages: ""
           - ros_distro: jazzy
             rhel_version: rhel9
-            source_packages: pinocchio
+            # no RPMs of pinocchio and its deps for jazzy on RHEL 9
+            source_packages: pinocchio jrl_cmakemodules
           - ros_distro: lyrical
             rhel_version: rhel10
             source_packages: pinocchio
@@ -92,6 +93,6 @@ jobs:
       target_cmake_args: -DROS2_CONTROL_STRICT_TIMING_TESTS=OFF
       ros_distro: ${{ matrix.ROS_DISTRO }}
       target_workspace: ros_controls.${{ matrix.ROS_DISTRO }}.repos
-      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demos$|^ign_ros2_control.*$'
+      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_18$|^ros2_control_demos$|^ign_ros2_control.*$'
       ref_for_scheduled_build: master
       docker_image_tag_suffix: ${{ format('-pr-{0}', github.event.pull_request.number) }}
