@@ -51,3 +51,5 @@ docker build -t ros2_debian11_humble . -f Dockerfile.debian11 --build-arg ROS_DI
 docker build -t ros2_debian12_jazzy . -f Dockerfile.debian12 --build-arg ROS_DISTRO=jazzy
 docker build -t ros2_debian12_rolling . -f Dockerfile.debian12 --build-arg ROS_DISTRO=rolling
 ```
+
+Debian 11 (bullseye, used for humble) is end of life, so `Dockerfile.debian11` installs its packages from `archive.debian.org`.
