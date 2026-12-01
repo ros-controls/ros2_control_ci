@@ -191,6 +191,8 @@ jobs:
             @paths
 
           $all = @("$deps $env:PIXI_DEPENDENCIES" -split '\s+' | Where-Object { $_ } | Select-Object -Unique)
+          # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
+          if ("${{ inputs.ros_distro }}" -eq "humble") { $all = @($all | Where-Object { $_ -ne "empy" }) + "empy<4" }
           Write-Host "Installing: $($all -join ' ')"
           pixi add @all
 
