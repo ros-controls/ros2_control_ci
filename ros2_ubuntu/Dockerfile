@@ -81,9 +81,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     $(if [ $(lsb_release -sc) = "jammy" ]; then echo "libssl-dev python3-dev clang lcov python3-rosinstall-generator python3-flake8-docstrings python3-pip python3-pytest-cov python3-flake8-blind-except python3-flake8-builtins python3-flake8-class-newline python3-flake8-comprehensions python3-flake8-deprecated python3-flake8-import-order python3-flake8-quotes python3-pytest-repeat python3-pytest-rerunfailures ros-dev-tools python3-colcon-coveragepy-result python3-colcon-lcov-result python3-colcon-meson python3-colcon-mixin libasio-dev libtinyxml2-dev"; fi) \
     && rm -rf /var/lib/apt/lists/*
 
-# Check that clang++ finds the GCC C++ standard library, see
-# https://github.com/ros-controls/ros2_control_ci/issues/791
-RUN clang++ -v && \
+# TODO(christophfroehlich): remove once https://github.com/ros-controls/ros2_control_ci/issues/791 is fixed
+# On resolute, packages installed later by rosdep (e.g. gfortran-16 via libopenmpi-dev) add a newer
+# GCC without libstdc++. clang picks the newest GCC and then fails with "cannot find -lstdc++",
+# so pin clang++ to the default GCC of the image.
+RUN if [ "$(lsb_release -sc)" = "resolute" ]; then \
+    echo "--gcc-install-dir=$(dirname "$(gcc -print-libgcc-file-name)")" > "$(dirname "$(readlink -f "$(which clang++)")")/clang++.cfg"; \
+  fi && \
+  clang++ -v && \
   printf '#include <cmath>\nint main(){}\n' > test.cpp && \
   clang++ test.cpp && \
   rm test.cpp
