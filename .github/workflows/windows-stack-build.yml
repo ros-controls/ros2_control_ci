@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/windows-stack-build.yml'
       - '.github/workflows/reusable-ros-tooling-win-build.yml'
+      - '.github/scripts/**'
       - 'ros_controls.rolling.repos'
   push: *event
   schedule:
@@ -21,6 +22,5 @@ jobs:
     uses: ./.github/workflows/reusable-ros-tooling-win-build.yml
     with:
       ros_distro: rolling
-      pixi_dependencies: typeguard jinja2 libboost-devel compilers cpp-expected
       target_workspace: ros_controls.rolling.repos
-      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demos$'
+      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
