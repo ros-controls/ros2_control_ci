@@ -1,0 +1,26 @@
+name: macOS Stack Build
+# description: 'Build the ros2_control stack from source on macOS, with all other dependencies from RoboStack.'
+
+on:
+  workflow_dispatch:
+  pull_request: &event
+    branches:
+      - master
+    paths:
+      - '.github/workflows/macos-stack-build.yml'
+      - '.github/workflows/reusable-ros-tooling-macos-build.yml'
+      - '.github/scripts/**'
+      - 'ros_controls.rolling.repos'
+  push: *event
+  schedule:
+    # Run every day to detect flakiness and broken dependencies
+    - cron: '12 5 * * MON-FRI'
+
+jobs:
+  binary-macos:
+    uses: ./.github/workflows/reusable-ros-tooling-macos-build.yml
+    with:
+      ros_distro: rolling
+      target_workspace: ros_controls.rolling.repos
+      # same as Windows: mujoco and gz_ros2_control are not built here
+      skip_packages_regex: '^mujoco.*$|^gz_ros2_control.*$|^ros2_control_demo_example_9$|^ros2_control_demo_example_14$|^ros2_control_demo_example_18$|^ros2_control_demos$'
