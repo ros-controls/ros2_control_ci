@@ -18,7 +18,7 @@ Within this repo the full ros2_control stack is built and tested once per day.
 | macOS | [![macOS Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/macos-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/macos-stack-build.yml) |
 
 ### macOS builds with RoboStack
-The reusable workflow `reusable-ros-tooling-macos-build.yml` builds on macOS with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`, `osx-arm64` or `osx-64` on intel runners), managed by [pixi](https://pixi.sh). The macOS stack build runs for rolling on `macos-15`.
+The reusable workflow `reusable-ros-tooling-macos-build.yml` builds on macOS with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`, `osx-arm64` or `osx-64` on intel runners), managed by [pixi](https://pixi.sh). The macOS stack build runs for rolling, lyrical, jazzy and humble on `macos-15`.
 The checked out repository (or the `target_workspace` .repos file) and the optional `upstream_workspace` .repos file are built from source; every other dependency declared in their `package.xml` files is installed from RoboStack.
 Dependencies are resolved with RoboStack's rosdep mapping and [`.github/scripts/robostack_deps.py`](.github/scripts/robostack_deps.py), so packages built from source are never installed as binaries and no rosdep skip-keys have to be maintained.
 Keys missing in RoboStack's mapping are added in [`.github/scripts/robostack_overrides.yaml`](.github/scripts/robostack_overrides.yaml).
