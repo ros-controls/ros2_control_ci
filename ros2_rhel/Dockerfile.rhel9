@@ -10,8 +10,9 @@ RUN dnf install -y langpacks-en glibc-langpack-en && \
   dnf clean all
 
 # Setup Sources
+# releases/latest redirects to .../tag/<version>; the GitHub API is rate-limited per IP on shared runners
 RUN set -eux; \
-  export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}') && \
+  export ROS_APT_SOURCE_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/ros-infrastructure/ros-apt-source/releases/latest | sed 's|.*/||') && \
   if [ -z "$ROS_APT_SOURCE_VERSION" ]; then \
     echo "Failed to fetch ROS_APT_SOURCE_VERSION" >&2; \
     exit 1; \
@@ -80,6 +81,7 @@ RUN colcon mixin add default \
   colcon metadata update
 
 # build generate_parameter_library and other deps from source
+# eigenpy and coal are only needed for pinocchio's python and collision support, which are disabled
 ENV ROS2_WS=/opt/ros2_ws
 ARG SOURCE_PACKAGES=""
 WORKDIR $ROS2_WS
@@ -93,7 +95,7 @@ RUN \
     mkdir -p src && \
     vcs import src < deps.repos && \
     rosdep update --rosdistro $ROS_DISTRO && \
-    rosdep install -iyr --from-path src ; \
+    rosdep install -iyr --from-path src --skip-keys "eigenpy coal" ; \
   fi && \
   colcon build \
   --mixin release build-testing-off \
