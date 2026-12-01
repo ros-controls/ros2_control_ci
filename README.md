@@ -35,6 +35,8 @@ jobs:
       upstream_workspace: my_repo.rolling.repos
 ```
 
+A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`) and RHEL (`reusable-rhel-binary-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian` or `rhel`.
+
 ## Compatibility versions
 We thrive to make the rolling development version of the ros2_control stack compatible with earlier releases of ROS 2. This is done by building the rolling version of the stack from source with the earlier releases of ROS 2.
 
@@ -68,3 +70,5 @@ docker build -t ros2_debian11_humble . -f Dockerfile.debian11 --build-arg ROS_DI
 docker build -t ros2_debian12_jazzy . -f Dockerfile.debian12 --build-arg ROS_DISTRO=jazzy
 docker build -t ros2_debian12_rolling . -f Dockerfile.debian12 --build-arg ROS_DISTRO=rolling
 ```
+
+Debian 11 (bullseye, used for humble) is end of life, so `Dockerfile.debian11` installs its packages from `archive.debian.org`.
