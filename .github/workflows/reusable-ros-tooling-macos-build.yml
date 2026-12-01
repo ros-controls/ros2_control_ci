@@ -252,7 +252,8 @@ jobs:
           set -x
           colcon build "${skip_args[@]}" --event-handler console_cohesion+ \
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ${{ inputs.upstream_cmake_args }}
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DPython_EXECUTABLE="$CONDA_PREFIX/bin/python" ${{ inputs.upstream_cmake_args }}
           ccache --show-stats
 
       - name: Build target workspace
@@ -270,10 +271,12 @@ jobs:
           if [ -n "$SKIP_PACKAGES" ]; then skip_args+=(--packages-skip $SKIP_PACKAGES); fi
           if [ -n "$SKIP_PACKAGES_REGEX" ]; then skip_args+=(--packages-skip-regex "$SKIP_PACKAGES_REGEX"); fi
 
+          # humble's rosidl_generator_py calls find_package(Python) and fails to locate the pixi Python on macOS
           set -x
           colcon build --base-paths src "${skip_args[@]}" --event-handler console_cohesion+ \
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ${{ inputs.target_cmake_args }}
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DPython_EXECUTABLE="$CONDA_PREFIX/bin/python" ${{ inputs.target_cmake_args }}
           ccache --show-stats
 
       - name: Save ccache folder
