@@ -17,7 +17,7 @@
 List the RoboStack conda packages needed to build ROS packages from source.
 
 Every dependency declared in the package.xml files below the given paths is
-resolved to win-64 conda package names, except dependencies on packages that
+resolved to conda package names for the given platform, except dependencies on packages that
 are themselves built from source. Hence no rosdep skip-keys are needed for
 packages in the source workspaces.
 
@@ -26,7 +26,7 @@ Resolution of a dependency key:
   * otherwise it is a ROS package -> ``ros-<distro>-<key with _ replaced by ->``
 
 Usage:
-  robostack_deps.py --distro rolling --mapping robostack.yaml PATH [PATH ...]
+  robostack_deps.py --distro rolling --mapping robostack.yaml [--platform osx-arm64] PATH [PATH ...]
 
 Prints a space-separated list of conda package names to stdout.
 """
@@ -55,7 +55,8 @@ def conda_packages(key, distro, mapping, platform="win64"):
     :param key: rosdep key or ROS package name
     :param distro: ROS distribution name, e.g. ``rolling``
     :param mapping: parsed robostack.yaml (rosdep key -> {"robostack": ...})
-    :param platform: platform key used in robostack.yaml for per-platform entries
+    :param platform: platform key used in robostack.yaml for per-platform entries, e.g.
+        ``win64`` or ``osx-arm64``; a missing subdir key falls back to its family, e.g. ``osx``
     :returns: list of conda package names, empty if not needed on ``platform``
     """
     entry = mapping.get(key)
@@ -63,11 +64,19 @@ def conda_packages(key, distro, mapping, platform="win64"):
         return [f"ros-{distro}-{key.replace('_', '-')}"]
     packages = entry["robostack"]
     if isinstance(packages, dict):
-        return packages.get(platform, [])
+        return packages.get(platform, packages.get(platform.split("-")[0], []))
     return packages
 
 
-def resolve(paths, distro, mapping, skip_packages=(), skip_packages_regex="", skip_keys=()):
+def resolve(
+    paths,
+    distro,
+    mapping,
+    skip_packages=(),
+    skip_packages_regex="",
+    skip_keys=(),
+    platform="win64",
+):
     """
     Resolve the conda packages needed to build the packages found below ``paths``.
 
@@ -78,6 +87,7 @@ def resolve(paths, distro, mapping, skip_packages=(), skip_packages_regex="", sk
         are not collected, and packages depending on them get the binary instead
     :param skip_packages_regex: like ``skip_packages``, matched with ``re.match`` as colcon does
     :param skip_keys: dependency keys which must not be installed
+    :param platform: platform key of robostack.yaml, see :func:`conda_packages`
     :returns: sorted list of unique conda package names
     """
     packages = {}
@@ -105,7 +115,9 @@ def resolve(paths, distro, mapping, skip_packages=(), skip_packages_regex="", sk
     keys -= built.keys()
     keys -= set(skip_keys)
 
-    return sorted({name for key in keys for name in conda_packages(key, distro, mapping)})
+    return sorted(
+        {name for key in keys for name in conda_packages(key, distro, mapping, platform)}
+    )
 
 
 def main():
@@ -122,6 +134,9 @@ def main():
     parser.add_argument("--skip-packages", default="", help="space-separated package names")
     parser.add_argument("--skip-packages-regex", default="", help="regex for package names")
     parser.add_argument("--skip-keys", default="", help="space-separated dependency keys")
+    parser.add_argument(
+        "--platform", default="win64", help="robostack.yaml platform key, e.g. win64 or osx-arm64"
+    )
     args = parser.parse_args()
 
     mapping = {}
@@ -138,6 +153,7 @@ def main():
                 skip_packages=args.skip_packages.split(),
                 skip_packages_regex=args.skip_packages_regex,
                 skip_keys=args.skip_keys.split(),
+                platform=args.platform,
             )
         )
     )
