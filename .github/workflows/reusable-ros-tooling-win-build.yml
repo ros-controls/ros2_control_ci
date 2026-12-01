@@ -166,8 +166,9 @@ jobs:
             vcs log -l1 ${{ env.target_workspace }}\src
           }
           if ("${{ inputs.downstream_workspace }}" -ne "") {
-            # next to the checked out repository in src, so both are built together
-            vcs import --input "${{ env.repo_path }}\${{ inputs.downstream_workspace }}" src
+            # next to the checked out repository in src, so both are built together;
+            # --skip-existing: keep the checked out repository if the .repos file lists it, too
+            vcs import --skip-existing --input "${{ env.repo_path }}\${{ inputs.downstream_workspace }}" src
             vcs log -l1 src
           }
 
