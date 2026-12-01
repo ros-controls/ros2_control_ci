@@ -16,6 +16,22 @@ Within this repo the full ros2_control stack is built and tested once per day.
 | RHEL | [![RHEL Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/rhel-stack-build.yml) |
 | Windows | [![Windows Stack Build](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml/badge.svg)](https://github.com/ros-controls/ros2_control_ci/actions/workflows/windows-stack-build.yml) |
 
+### Windows builds with RoboStack
+The reusable workflow `reusable-ros-tooling-win-build.yml` builds on Windows with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`), managed by [pixi](https://pixi.sh).
+The checked out repository (or the `target_workspace` .repos file) and the optional `upstream_workspace` .repos file are built from source; every other dependency declared in their `package.xml` files is installed from RoboStack.
+Dependencies are resolved with RoboStack's rosdep mapping and [`.github/scripts/robostack_deps.py`](.github/scripts/robostack_deps.py), so packages built from source are never installed as binaries and no rosdep skip-keys have to be maintained.
+Keys missing in RoboStack's mapping are added in [`.github/scripts/robostack_overrides.yaml`](.github/scripts/robostack_overrides.yaml).
+
+Semi-binary build of a downstream repository, building the packages of `my_repo.rolling.repos` from source as well:
+```yaml
+jobs:
+  binary-windows:
+    uses: ros-controls/ros2_control_ci/.github/workflows/reusable-ros-tooling-win-build.yml@master
+    with:
+      ros_distro: rolling
+      upstream_workspace: my_repo.rolling.repos
+```
+
 ## Compatibility versions
 We thrive to make the rolling development version of the ros2_control stack compatible with earlier releases of ROS 2. This is done by building the rolling version of the stack from source with the earlier releases of ROS 2.
 
