@@ -80,6 +80,7 @@ RUN colcon mixin add default \
   colcon metadata update
 
 # build generate_parameter_library and other deps from source
+# eigenpy and coal are only needed for pinocchio's python and collision support, which are disabled
 ENV ROS2_WS=/opt/ros2_ws
 ARG SOURCE_PACKAGES=""
 WORKDIR $ROS2_WS
@@ -93,7 +94,7 @@ RUN \
     mkdir -p src && \
     vcs import src < deps.repos && \
     rosdep update --rosdistro $ROS_DISTRO && \
-    rosdep install -iyr --from-path src ; \
+    rosdep install -iyr --from-path src --skip-keys "eigenpy coal" ; \
   fi && \
   colcon build \
   --mixin release build-testing-off \
