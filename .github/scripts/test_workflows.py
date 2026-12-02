@@ -28,3 +28,13 @@ def test_cmd_steps_do_not_use_if_errorlevel():
         if re.search(r"\bif\s+(not\s+)?errorlevel\b", line, re.IGNORECASE)
     ]
     assert not offending, "use `if %ERRORLEVEL% NEQ 0` instead: " + ", ".join(offending)
+
+
+def test_pixi_lock_of_build_tools_is_dropped_before_adding_ros_packages():
+    # `pixi add` keeps the versions locked by the build tools install where it can, e.g. a newer icu
+    # than RoboStack humble's rviz2 is built against: the solver then fell back to old RoboStack
+    # builds (a whole older ros2-distro-mutex, rclcpp 16.0.19) instead of updating icu.
+    text = (WORKFLOWS / "reusable-ros-tooling-win-build.yml").read_text()
+    add = text.index("pixi add @all")
+    step = text.rindex("- name:", 0, add)
+    assert "Remove-Item pixi.lock" in text[step:add], "remove pixi.lock before `pixi add`"

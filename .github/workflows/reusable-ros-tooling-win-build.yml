@@ -205,6 +205,9 @@ jobs:
           # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
           if ("${{ inputs.ros_distro }}" -eq "humble") { $all = @($all | Where-Object { $_ -ne "empy" }) + "empy<4" }
           Write-Host "Installing: $($all -join ' ')"
+          # solve together with the build tools: `pixi add` keeps their locked versions where it can (e.g. a newer
+          # icu than RoboStack's rviz2 is built against) and falls back to old RoboStack builds instead
+          Remove-Item pixi.lock
           pixi add @all
 
           # Point CMake at the pixi Python: it ships no python3.exe, so CMake's lookups find the runner's
