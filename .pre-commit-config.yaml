@@ -105,7 +105,7 @@ repos:
         entry: env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q .github/scripts
         language: python
         additional_dependencies: [pytest, catkin_pkg, pyyaml]
-        files: ^\.github/scripts/
+        files: ^\.github/(scripts|workflows)/
         pass_filenames: false
 
   # Copyright

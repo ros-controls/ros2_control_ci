@@ -205,6 +205,9 @@ jobs:
           # humble's rosidl uses the empy 3 API, but RoboStack humble packages depend on unpinned empy
           if ("${{ inputs.ros_distro }}" -eq "humble") { $all = @($all | Where-Object { $_ -ne "empy" }) + "empy<4" }
           Write-Host "Installing: $($all -join ' ')"
+          # solve together with the build tools: `pixi add` keeps their locked versions where it can (e.g. a newer
+          # icu than RoboStack's rviz2 is built against) and falls back to old RoboStack builds instead
+          Remove-Item pixi.lock
           pixi add @all
 
           # Point CMake at the pixi Python: it ships no python3.exe, so CMake's lookups find the runner's
@@ -255,7 +258,8 @@ jobs:
           colcon build %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.upstream_cmake_args }}
-          if errorlevel 1 exit /b 1
+          rem compare for inequality: the errorlevel N form means >= N, a failed MSVC link (-1) passed it
+          if %ERRORLEVEL% NEQ 0 exit /b 1
           ccache --show-stats
 
       - name: Build target workspace
@@ -279,7 +283,8 @@ jobs:
           colcon build --base-paths src %skip_arg% %skip_regex_arg% --event-handler console_cohesion+ --merge-install ^
             --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache %PY_CMAKE_ARGS% ${{ inputs.target_cmake_args }}
-          if errorlevel 1 exit /b 1
+          rem compare for inequality: the errorlevel N form means >= N, a failed MSVC link (-1) passed it
+          if %ERRORLEVEL% NEQ 0 exit /b 1
           ccache --show-stats
 
       - name: Save ccache folder
