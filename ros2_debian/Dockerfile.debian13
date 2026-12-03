@@ -163,7 +163,8 @@ RUN set -ex; \
   mkdir -p src/imported_pkgs; \
   vcs import src/imported_pkgs < "$repo_file"; \
   TARGET_PACKAGES=$(colcon list --base-paths src/imported_pkgs --names-only | tr '\n' ' '); \
-  UNRELEASED_PACKAGES=$(rosdep keys --from-path src/imported_pkgs/ros-controls/ros2_control_demos/ | tr '\n' ' '); \
+  : "source deps that the released versions might not have yet (e.g. after a backport), skipping excluded packages"; \
+  UNRELEASED_PACKAGES=$(rosdep keys --from-path $(colcon list --base-paths src/imported_pkgs --packages-skip $EXCLUDE_PACKAGES --paths-only) | tr '\n' ' '); \
   if [ -z "$TARGET_PACKAGES" ]; then \
     echo "No packages found in imported repos" >&2; \
     exit 1; \
