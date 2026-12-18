@@ -126,7 +126,10 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
-          dnf makecache --refresh # just updating cache, no packages are installed
+          dnf makecache --refresh
+          # rosdep only upgrades the packages it installs, and the rpms don't pin the versions of
+          # their ros dependencies: upgrade all of them to avoid a mix of image and repo versions
+          dnf upgrade -y 'ros-${{ inputs.ros_distro }}-*'
           source /opt/ros/${{ inputs.ros_distro }}/setup.bash
           source /opt/ros2_ws/install/local_setup.bash
           rosdep update --rosdistro ${{ inputs.ros_distro }}
