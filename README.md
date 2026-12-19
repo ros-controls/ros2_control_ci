@@ -37,6 +37,8 @@ jobs:
 
 A failing scheduled build of the Ubuntu, Debian (`reusable-debian-build.yml`), RHEL (`reusable-rhel-binary-build.yml`) and Windows (`reusable-ros-tooling-win-build.yml`) workflows opens (or updates) an issue `CI build job <ros_distro>/<platform> failed!`, with `<platform>` being the ros repo (e.g. `testing`) on Ubuntu, `debian`, `rhel` or `windows`.
 
+Before installing the dependencies, the RHEL workflow upgrades all `ros-<ros_distro>-*` packages of the docker image to the versions in the configured ros repos, so that the image doesn't end up with a mix of old and new packages.
+
 ### Windows builds with RoboStack
 The reusable workflow `reusable-ros-tooling-win-build.yml` builds on Windows with binaries from [RoboStack](https://robostack.github.io/rolling.html) (conda channel `robostack-<ros_distro>`), managed by [pixi](https://pixi.sh). The Windows stack build runs for rolling, lyrical, jazzy and humble.
 The checked out repository (or the `target_workspace` .repos file) and the optional `upstream_workspace` .repos file are built from source; every other dependency declared in their `package.xml` files is installed from RoboStack.
