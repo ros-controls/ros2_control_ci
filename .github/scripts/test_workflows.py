@@ -14,6 +14,7 @@
 
 import pathlib
 import re
+import subprocess
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[1] / "workflows"
 
@@ -38,3 +39,27 @@ def test_pixi_lock_of_build_tools_is_dropped_before_adding_ros_packages():
     add = text.index("pixi add @all")
     step = text.rindex("- name:", 0, add)
     assert "Remove-Item pixi.lock" in text[step:add], "remove pixi.lock before `pixi add`"
+
+
+def test_rosdep_update_is_retried(tmp_path):
+    # raw.githubusercontent.com sporadically returns 503, which must not fail the whole build
+    for name in ("reusable-debian-build.yml", "reusable-rhel-binary-build.yml"):
+        text = (WORKFLOWS / name).read_text()
+        command = next(line.strip() for line in text.splitlines() if "rosdep update" in line)
+        for failures, attempts, returncode in ((0, 1, 0), (2, 3, 0), (9, 3, 1)):
+            calls = tmp_path / f"{name}-{failures}"
+            script = f"""
+                sleep() {{ :; }}
+                rosdep() {{ echo >> {calls}; [ $(wc -l < {calls}) -gt {failures} ]; }}
+                {command.replace("${{ inputs.ros_distro }}", "rolling")}
+                echo reached
+            """
+            # GitHub runs `shell: bash` steps with these options
+            result = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+                capture_output=True,
+                text=True,
+            )
+            assert len(calls.read_text().splitlines()) == attempts, name
+            assert result.returncode == returncode, name
+            assert ("reached" in result.stdout) == (returncode == 0), name
