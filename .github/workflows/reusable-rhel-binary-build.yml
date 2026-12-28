@@ -132,7 +132,8 @@ jobs:
           dnf upgrade -y 'ros-${{ inputs.ros_distro }}-*'
           source /opt/ros/${{ inputs.ros_distro }}/setup.bash
           source /opt/ros2_ws/install/local_setup.bash
-          rosdep update --rosdistro ${{ inputs.ros_distro }}
+          # raw.githubusercontent.com sporadically returns 503
+          for i in 1 2 3; do rosdep update --rosdistro ${{ inputs.ros_distro }} && break; [ $i -lt 3 ] || exit 1; sleep $((i * 15)); done
           FROM_PATHS="${{ env.target_ws }}/src"
           if [[ -n "${{ inputs.upstream_workspace }}" ]]; then
             FROM_PATHS="${{ env.upstream_ws }}/src $FROM_PATHS"
