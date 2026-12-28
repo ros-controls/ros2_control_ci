@@ -7,3 +7,6 @@ python3-graphviz:
 # ROS package not built by RoboStack for win-64 and osx-arm64; only imported by python tests, which are not run
 urdf_test:
   robostack: []
+# not on RoboStack before generate_parameter_library 1.5.0; the older binaries there bring these dependencies themselves
+generate_parameter_library_runtime_cpp:
+  robostack: []
