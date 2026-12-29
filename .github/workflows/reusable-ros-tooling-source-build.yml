@@ -36,8 +36,8 @@ on:
         required: false
         type: string
       optimization_flags:
-        description: 'Compiler optimization flags for C and C++. The default matches the flags of the released binary packages (no CMAKE_BUILD_TYPE is set). Set to empty string to build without optimization.'
-        default: '-O2 -g'
+        description: 'Compiler flags for C and C++. The default matches the optimization flags of the released binary packages (no CMAKE_BUILD_TYPE is set), plus libstdc++ runtime assertions (e.g. out-of-bounds access aborts the test). Set to empty string to build without optimization and assertions.'
+        default: '-O2 -g -D_GLIBCXX_ASSERTIONS'
         required: false
         type: string
 
