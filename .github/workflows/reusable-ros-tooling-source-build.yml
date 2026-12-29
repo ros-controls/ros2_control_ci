@@ -138,7 +138,7 @@ jobs:
           CXXFLAGS: ${{ inputs.optimization_flags }}
         with:
           target-ros2-distro: ${{ inputs.ros_distro }}
-          ref: ${{ github.event_name == 'schedule' && inputs.ref || '' }}
+          ref: ${{ github.event_name == 'schedule' && !inputs.repository && inputs.ref || '' }}
           package-name: ${{ steps.package_list_action.outputs.package_list }}
           rosdep-skip-keys: rmw_zenoh_cpp coal
           vcs-repo-file-url: ${{ steps.check_deps_file.outputs.vcs_file_path }} ${{ inputs.repository && '/tmp/target.repos' || '' }}
