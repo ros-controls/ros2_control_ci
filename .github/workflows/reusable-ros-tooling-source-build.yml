@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       repository:
-        description: '(optional) Repository to build instead of the calling one, e.g. ros-controls/ros2_controllers. It is always checked out at `ref`.'
+        description: '(optional) Repository to build instead of the calling one, e.g. ros-controls/ros2_controllers. It is always checked out at `ref`. Must not have the same name as the calling repository.'
         required: false
         default: ''
         type: string
@@ -117,6 +117,11 @@ jobs:
       - name: Create repos file for the given repository
         if: ${{ inputs.repository }}
         run: |
+          # action-ros-ci replaces any imported repository having the name of the calling one
+          if [ "$(basename '${{ inputs.repository }}')" = "$(basename "$GITHUB_REPOSITORY")" ]; then
+            echo "::error::The input 'repository' must not have the same name as the calling repository."
+            exit 1
+          fi
           cat > /tmp/target.repos << EOF
           repositories:
             ${{ inputs.repository }}:
