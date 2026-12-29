@@ -14,6 +14,11 @@ on:
         description: 'Reference on which the repo should be checkout. Usually is this name of a branch or a tag.'
         required: true
         type: string
+      repository:
+        description: '(optional) Repository to build instead of the calling one, e.g. ros-controls/ros2_controllers. It is always checked out at `ref`.'
+        required: false
+        default: ''
+        type: string
       os_name:
         description: 'On which OS to run the workflow'
         required: false
@@ -49,7 +54,7 @@ jobs:
     container: ${{ inputs.container }}
     env:
       # this will be src/{repo-owner}/{repo-name}
-      repo_path: src/${{ github.repository }}
+      repo_path: src/${{ inputs.repository || github.repository }}
     steps:
       - name: "Determine prerequisites"
         id: prereq
@@ -76,14 +81,15 @@ jobs:
           use-ros2-testing: true
 
       - name: Checkout ${{ github.ref }} when build is not scheduled
-        if: ${{ github.event_name != 'schedule' }}
+        if: ${{ github.event_name != 'schedule' && !inputs.repository }}
         uses: actions/checkout@v7
         with:
           path: ${{ env.repo_path }}
-      - name: Checkout ${{ inputs.ref_for_scheduled_build }} on scheduled build
-        if: ${{ github.event_name == 'schedule' }}
+      - name: Checkout ${{ inputs.ref }} on scheduled build or of the given repository
+        if: ${{ github.event_name == 'schedule' || inputs.repository }}
         uses: actions/checkout@v7
         with:
+          repository: ${{ inputs.repository || github.repository }}
           ref: ${{ inputs.ref }}
           path: ${{ env.repo_path }}
 
@@ -107,6 +113,18 @@ jobs:
             echo "vcs_file_path=" >> $GITHUB_OUTPUT
           fi
 
+      # action-ros-ci only clones the calling repository into its workspace
+      - name: Create repos file for the given repository
+        if: ${{ inputs.repository }}
+        run: |
+          cat > /tmp/target.repos << EOF
+          repositories:
+            ${{ inputs.repository }}:
+              type: git
+              url: https://github.com/${{ inputs.repository }}.git
+              version: ${{ inputs.ref }}
+          EOF
+
       - uses: ros-tooling/action-ros-ci@0.4.8
         env:
           # picked up by CMake as initial CMAKE_C_FLAGS/CMAKE_CXX_FLAGS. Not passed via
@@ -118,7 +136,7 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && inputs.ref || '' }}
           package-name: ${{ steps.package_list_action.outputs.package_list }}
           rosdep-skip-keys: rmw_zenoh_cpp coal
-          vcs-repo-file-url: ${{ steps.check_deps_file.outputs.vcs_file_path }}
+          vcs-repo-file-url: ${{ steps.check_deps_file.outputs.vcs_file_path }} ${{ inputs.repository && '/tmp/target.repos' || '' }}
           colcon-mixin-repository: https://raw.githubusercontent.com/colcon/colcon-mixin-repository/master/index.yaml
           extra-cmake-args: ${{ inputs.extra-cmake-args }}
           colcon-defaults: |
