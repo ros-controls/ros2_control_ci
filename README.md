@@ -56,6 +56,11 @@ jobs:
       upstream_workspace: my_repo.rolling.repos
 ```
 
+### Source builds
+The reusable workflow `reusable-ros-tooling-source-build.yml` builds a repository with all its dependencies from source. By default it builds the calling repository; set the optional `repository` input to build another one at `ref`.
+The code is compiled with `-D_GLIBCXX_ASSERTIONS`, i.e., libstdc++ checks preconditions such as vector bounds at runtime and aborts the test if they are violated. Set `optimization_flags` to change this.
+Pull requests changing this workflow are tested by building ros2_controllers for rolling, lyrical, jazzy and humble (`source-build.yml`).
+
 ### Downstream builds
 The reusable Debian and RHEL workflows take an optional `downstream_workspace` input: a `.repos` file of the checked out repository whose packages are imported next to it and built together with it, but not tested. Use it to check that a change doesn't break the packages depending on it, e.g. in ros2_control_cmake:
 ```yaml
